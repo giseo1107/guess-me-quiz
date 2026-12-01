@@ -7,7 +7,15 @@ self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) =>
+  e.waitUntil(
+    // 예전 버전이 저장해 둔 ?code=… 주소를 지운다: 친구 코드가 기기에 남지 않게
+    caches
+      .open(CACHE)
+      .then((c) => c.keys().then((ks) => Promise.all(ks.filter((k) => new URL(k.url).search).map((k) => c.delete(k)))))
+      .then(() => self.clients.claim()),
+  ),
+);
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
@@ -15,7 +23,8 @@ self.addEventListener('fetch', (e) => {
     fetch(e.request)
       .then((r) => {
         // 404·서버 오류는 저장하지 않는다: 배포 중 잠깐 난 오류 페이지가 오프라인 화면이 되지 않게
-        if (r.ok) {
+        // ?code=… 가 붙은 주소는 저장하지 않는다: 친구 코드가 주소째 기기에 남지 않게(오프라인에서는 아래 ignoreSearch가 기본 화면을 찾아 준다)
+        if (r.ok && !new URL(e.request.url).search) {
           const copy = r.clone();
           caches.open(CACHE).then((c) => c.put(e.request, copy));
         }
